@@ -120,4 +120,20 @@ describe('EmpresasPage', () => {
     expect(cadastrar).not.toHaveBeenCalled();
     expect(openDialog()?.textContent).toContain('entre 8 e 72 bytes');
   });
+
+  it('fills the company name from the CNPJ lookup when creating', async () => {
+    const consultar = vi.spyOn(companyService, 'consultarCnpj').mockResolvedValue({
+      cnpj: '00000000000191', razao_social: 'BANCO DO BRASIL SA', nome_fantasia: 'DIRECAO GERAL', situacao: 'ATIVA', ativa: true,
+    });
+    await click(byText(document.body, 'button', 'Nova empresa'));
+    const inputs = openDialog()!.querySelectorAll('input');
+    await type(inputs[2], '00.000.000/0001-91');
+    // O onBlur do React escuta o evento focusout.
+    inputs[2].dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+    await flush(20);
+    expect(consultar).toHaveBeenCalledWith('00000000000191');
+    expect(inputs[0].value).toBe('BANCO DO BRASIL SA');
+    expect(inputs[1].value).toBe('DIRECAO GERAL');
+    expect(openDialog()?.textContent).toContain('Dados preenchidos pela Receita Federal.');
+  });
 });

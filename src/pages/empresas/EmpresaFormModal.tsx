@@ -1,4 +1,4 @@
-import React, { FormEvent, useState } from 'react';
+import React, { FormEvent, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Button, DataList, Field, Fieldset, Input, Spinner, Stack, Text, Textarea } from '@chakra-ui/react';
 import { Empresa, EmpresaCreate, EmpresaUpdate } from '@/types';
@@ -75,6 +75,31 @@ export const EmpresaFormModal: React.FC<Props> = ({ empresa, saving, error, onCr
     senha: '',
   });
   const [localError, setLocalError] = useState<string | null>(null);
+  const [cnpjInfo, setCnpjInfo] = useState<{ tone: 'muted' | 'error' | 'warning'; text: string } | null>(null);
+  const ultimoCnpj = useRef('');
+
+  // Só no cadastro: preenche razão social e fantasia com os dados da Receita.
+  const handleCnpjBlur = async () => {
+    const limpo = form.cnpj.replace(/[^0-9a-z]/gi, '').toUpperCase();
+    if (empresa || limpo.length !== 14 || limpo === ultimoCnpj.current) return;
+    setCnpjInfo({ tone: 'muted', text: 'Buscando na Receita Federal...' });
+    try {
+      const dados = await companyService.consultarCnpj(limpo);
+      ultimoCnpj.current = limpo;
+      setForm((prev) => ({
+        ...prev,
+        empresa: dados.razao_social || prev.empresa,
+        fantasia: dados.nome_fantasia || prev.fantasia || dados.razao_social || '',
+      }));
+      setCnpjInfo(
+        dados.ativa
+          ? { tone: 'muted', text: 'Dados preenchidos pela Receita Federal.' }
+          : { tone: 'warning', text: `Situação cadastral: ${dados.situacao ?? 'desconhecida'}.` }
+      );
+    } catch (err) {
+      setCnpjInfo({ tone: 'error', text: getApiErrorMessage(err, 'Não foi possível consultar o CNPJ.') });
+    }
+  };
 
   const set = (field: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
     setForm((prev) => ({ ...prev, [field]: e.target.value }));
@@ -137,7 +162,12 @@ export const EmpresaFormModal: React.FC<Props> = ({ empresa, saving, error, onCr
         </Field.Root>
         <Field.Root required>
           <Field.Label>CNPJ</Field.Label>
-          <Input value={form.cnpj} onChange={set('cnpj')} maxLength={20} />
+          <Input value={form.cnpj} onChange={set('cnpj')} onBlur={handleCnpjBlur} maxLength={20} />
+          {cnpjInfo && (
+            <Field.HelperText color={cnpjInfo.tone === 'muted' ? 'fg.muted' : `fg.${cnpjInfo.tone}`}>
+              {cnpjInfo.text}
+            </Field.HelperText>
+          )}
         </Field.Root>
       </Stack>
       <Field.Root>
