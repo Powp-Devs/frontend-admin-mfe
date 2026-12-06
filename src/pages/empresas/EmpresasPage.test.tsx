@@ -2,7 +2,7 @@ import React from 'react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import EmpresasPage from './EmpresasPage';
 import { companyService } from '@/services/companyService';
-import { byLabel, byText, click, openDialog, renderRoute, Rendered, rowAction, submit, type } from '@/test/render';
+import { byLabel, byText, click, flush, openDialog, renderRoute, Rendered, rowAction, submit, type } from '@/test/render';
 import { Empresa } from '@/types';
 
 const base: Empresa = {
@@ -84,6 +84,17 @@ describe('EmpresasPage', () => {
     expect(excluir).toHaveBeenCalledWith(1);
   });
 
+  it('shows the company administrator login and e-mail when editing', async () => {
+    const administradores = vi
+      .spyOn(companyService, 'administradores')
+      .mockResolvedValue([{ codusuario: 9, nome: 'admin', usuario: 'admin_dev', email: 'admin@powp.dev', ativo: 'S' }]);
+    await rowAction('POWP Dev', 'Editar');
+    await flush(20);
+    expect(administradores).toHaveBeenCalledWith(1);
+    expect(openDialog()?.textContent).toContain('admin_dev');
+    expect(openDialog()?.textContent).toContain('admin@powp.dev');
+  });
+
   const fillCreateForm = async (senha: string) => {
     await click(byText(document.body, 'button', 'Nova empresa'));
     const inputs = openDialog()!.querySelectorAll('input');
@@ -108,5 +119,21 @@ describe('EmpresasPage', () => {
     await fillCreateForm('curta');
     expect(cadastrar).not.toHaveBeenCalled();
     expect(openDialog()?.textContent).toContain('entre 8 e 72 bytes');
+  });
+
+  it('fills the company name from the CNPJ lookup when creating', async () => {
+    const consultar = vi.spyOn(companyService, 'consultarCnpj').mockResolvedValue({
+      cnpj: '00000000000191', razao_social: 'BANCO DO BRASIL SA', nome_fantasia: 'DIRECAO GERAL', situacao: 'ATIVA', ativa: true,
+    });
+    await click(byText(document.body, 'button', 'Nova empresa'));
+    const inputs = openDialog()!.querySelectorAll('input');
+    await type(inputs[2], '00.000.000/0001-91');
+    // O onBlur do React escuta o evento focusout.
+    inputs[2].dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+    await flush(20);
+    expect(consultar).toHaveBeenCalledWith('00000000000191');
+    expect(inputs[0].value).toBe('BANCO DO BRASIL SA');
+    expect(inputs[1].value).toBe('DIRECAO GERAL');
+    expect(openDialog()?.textContent).toContain('Dados preenchidos pela Receita Federal.');
   });
 });

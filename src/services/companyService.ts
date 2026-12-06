@@ -1,7 +1,22 @@
 import { api } from './api';
-import { Empresa, EmpresaCreate, EmpresaFiltros, EmpresaPage, EmpresaUpdate, SimNao } from '@/types';
+import { AdministradorEmpresa, Empresa, EmpresaCreate, EmpresaFiltros, EmpresaPage, EmpresaUpdate, SimNao } from '@/types';
+
+/** Dados da Receita Federal via backend (/api/consultas/cnpj, BrasilAPI). Só os campos usados aqui. */
+export interface CnpjConsulta {
+  cnpj: string;
+  razao_social: string | null;
+  nome_fantasia: string | null;
+  situacao: string | null;
+  ativa: boolean;
+}
 
 export const companyService = {
+  async consultarCnpj(cnpj: string): Promise<CnpjConsulta> {
+    const limpo = cnpj.replace(/[^0-9a-z]/gi, '').toUpperCase();
+    const { data } = await api.get<CnpjConsulta>(`/consultas/cnpj/${limpo}`);
+    return data;
+  },
+
   async listar(filtros: EmpresaFiltros): Promise<EmpresaPage> {
     const params = {
       page: filtros.page,
@@ -18,6 +33,12 @@ export const companyService = {
     const { data } = await api.get<Empresa>(`/empresas/buscar/${codempresa}`, {
       params: { incluir_excluidas: true },
     });
+    return data;
+  },
+
+  // Login e e-mail dos administradores da empresa (sem senha).
+  async administradores(codempresa: number): Promise<AdministradorEmpresa[]> {
+    const { data } = await api.get<AdministradorEmpresa[]>(`/empresas/administradores/${codempresa}`);
     return data;
   },
 
